@@ -437,6 +437,7 @@ const mapState = {
         down: false,
         mouse: false,
         spot: 0,
+        settleUntil: 0,
     },
     lean: new Map(),
     links: [],
@@ -1677,19 +1678,6 @@ function mapFrame(t) {
     mapState.raf = 0;
     const slot = $("#map-slot");
     if (!slot || !mapState.geo || !$(".mapsvg", slot)) return;
-    // Nothing in flight and nobody pointing: drifting dust needs no more than ~30 frames a second.
-    const idle =
-        !mapState.sparks.length &&
-        !mapState.bursts.length &&
-        !mapState.tw &&
-        !mapState.born &&
-        !mapState.ptr.inside &&
-        mapState.ptr.spot < 0.01;
-    if (idle && mapState.last && t - mapState.last < 30 && !REDUCED()) {
-        if (mapState.onScreen && !document.hidden)
-            mapState.raf = requestAnimationFrame(mapFrame);
-        return;
-    }
     const dt = Math.min(64, Math.max(0, t - (mapState.last || t)));
     mapState.last = t;
     mapAnchors(t);
@@ -1703,8 +1691,12 @@ function mapFrame(t) {
         l.nextLive = t + 2600 + Math.random() * 1800;
         spark(() => linkGeom(l.key), "live");
     });
-    if (!REDUCED() && mapState.onScreen && !document.hidden && !mapState.raf)
-        mapState.raf = requestAnimationFrame(mapFrame);
+    // Graph polls wake live links. Only visible transitions need consecutive frames.
+    const animating = mapState.born || mapState.tw || mapState.sparks.length ||
+        mapState.bursts.length || mapState.fxDirty || t < mapState.ptr.settleUntil ||
+        mapState.links.some(l => l.g && mapState.glow.get(l.key) >= 0.01);
+    if (animating && !REDUCED() && mapState.onScreen && !document.hidden)
+        mapKick();
 }
 document.addEventListener("visibilitychange", () => {
     if (!document.hidden) {
@@ -1744,6 +1736,7 @@ function bindMapSlot(slot) {
             ptr.sy = ptr.y;
         }
         ptr.inside = true;
+        ptr.settleUntil = performance.now() + 650;
         ptr.mouse = e.pointerType === "mouse" || e.pointerType === "pen";
         const f = mapFind(e);
         if (f || e.target.closest(".hub")) mapTip(e, f && f.key, f && f.n, !f);
@@ -1752,6 +1745,7 @@ function bindMapSlot(slot) {
     slot.addEventListener("pointerdown", () => (ptr.down = true));
     slot.addEventListener("pointerleave", (e) => {
         ptr.inside = false;
+        ptr.settleUntil = performance.now() + 650;
         ptr.down = false;
         mapHoverTo(e, null, false);
         mapKick();
