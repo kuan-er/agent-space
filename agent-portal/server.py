@@ -6,6 +6,7 @@ from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
+from urllib.error import HTTPError
 from urllib.request import urlopen
 
 import portal_delivery_routes
@@ -135,8 +136,17 @@ def hub_action(action, aid):
 
 def hub_agent(aid):
     try:
-        with urlopen(HUB_LOCAL+'/agents/'+aid,timeout=4) as r: return json.load(r).get('agent',{})
-    except Exception: return {}
+        with urlopen(HUB_LOCAL+'/agents/'+aid,timeout=4) as response:
+            agent = json.load(response)['agent']
+            if not isinstance(agent, dict) or not agent:
+                raise ValueError('invalid agent record')
+            return agent
+    except HTTPError as error:
+        if error.code == 404:
+            return {}
+        raise Problem('Hub 状态查询失败，请稍后重试',503) from error
+    except (OSError, ValueError, TypeError, KeyError) as error:
+        raise Problem('Hub 状态查询失败，请稍后重试',503) from error
 
 INSTALL_STAGES={'setup','pair','resume','configure','configure-pi','configure-harness','test-pi','test-harness','install','diagnose','report','anet-up','anet-status','anet-peers','anet-hub-register','anet-profile','anet-other'}
 INSTALL_RESULTS={'started','ok','failed','pending','unverified'}
@@ -919,7 +929,9 @@ class Handler(BaseHTTPRequestHandler):
                     if other and other['id']!=a['id']:raise Problem('该节点已绑定或正在接入其他 Agent',409)
                     if path=='/api/pair/prepare':
                         if a['candidate_aid'] and a['candidate_aid']!=aid:raise Problem('链接已用于另一节点，请重新生成',409)
-                        prior=bool(hub_agent(aid));hub_action('admit',aid)
+                        registered = bool(hub_agent(aid))
+                        admission = hub_action('ensure-admitted', aid)
+                        prior = registered or admission.strip() != 'added'
                         challenge=a['challenge'] or 'portal-proof-'+token()
                         c.execute('UPDATE agents SET candidate_aid=?,challenge=?,provisioned=? WHERE id=?',(aid,challenge,0 if a['aid'] else (a['provisioned'] or (0 if prior else 1)),a['id']))
                         c.commit()

@@ -25,7 +25,8 @@ class PiPortalTest(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory(); self.addCleanup(self.tmp.cleanup)
         self.m = load('pi_portal', ROOT / 'server.py'); self.m.DATA = Path(self.tmp.name)
         self.m.BASE = 'http://127.0.0.1'; self.m.init()
-        self.m.hub_action = lambda *args: None
+        self.m.hub_agent = lambda aid: {}
+        self.m.hub_action = lambda *args: 'added'
         self.server = self.m.ThreadingHTTPServer(('127.0.0.1', 0), self.m.Handler)
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
         self.addCleanup(self.server.server_close); self.addCleanup(self.server.shutdown)

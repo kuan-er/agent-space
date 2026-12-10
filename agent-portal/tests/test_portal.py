@@ -8,7 +8,10 @@ class PortalTest(unittest.TestCase):
   cls.tmp=tempfile.TemporaryDirectory();m.DATA=Path(cls.tmp.name);m.BASE='http://127.0.0.1';m.RATES.clear();m.init()
   cls.profiles={};cls.operations=[]
   m.hub_agent=lambda aid:cls.profiles.get(aid,{})
-  m.hub_action=lambda action,aid:cls.operations.append((action,aid))
+  def hub_action(action,aid):
+   cls.operations.append(('admit' if action=='ensure-admitted' else action,aid))
+   return 'added' if action=='ensure-admitted' else ''
+  m.hub_action=hub_action
   cls.server=m.ThreadingHTTPServer(('127.0.0.1',0),m.Handler);cls.port=cls.server.server_port
   threading.Thread(target=cls.server.serve_forever,daemon=True).start()
  @classmethod
