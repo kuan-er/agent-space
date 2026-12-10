@@ -1912,7 +1912,7 @@ function nodeSub(n) {
           ? stateInfo(n).label
           : n.kind === "device"
             ? "电脑"
-            : clip(executorName(n), 14) + " · " + WORK_LABELS[workState(n)];
+            : clip(executorName(n), 14) + " · " + (readyWithoutWorkReport(n) ? "可接单 · 未上报忙闲" : WORK_LABELS[workState(n)]);
 }
 const TONES = ["ok", "busy", "warn", "info", "off", "ghost"];
 function setTone(el, tone) {
@@ -2601,6 +2601,9 @@ function workState(a) {
     if (!w || !w.observed_at || Date.now()/1000-w.observed_at>90 || ["offline","disabled","pending"].includes(a.status)) return "unknown";
     return WORK_LABELS[w.state] ? w.state : "unknown";
 }
+function readyWithoutWorkReport(a) {
+    return receiveReady(a) && (!a.work || a.work.reason === "unsupported");
+}
 function workAge(at) {
     if (!at) return "暂无记录";
     const s=Math.max(0,Math.floor(Date.now()/1000-at));
@@ -2608,6 +2611,9 @@ function workAge(at) {
 }
 function workSummary(a) {
     if (a.kind === "device") return "";
+    if (readyWithoutWorkReport(a)) {
+        return '<div class="work-summary" data-work-state="unknown"><span class="work-badge"><i></i>在线可接单</span><span class="work-muted">未上报忙闲</span></div>';
+    }
     const state=workState(a), w=a.work || {}, c=w.counts || {};
     return `<div class="work-summary" data-work-state="${state}"><span class="work-badge work-${state}"><i></i>${WORK_LABELS[state]}</span>${state==="unknown" ? '<span class="work-muted">暂无有效工作状态</span>' : ["running","queued","waiting","blocked"].filter(k=>c[k]).map(k=>`<span>${WORK_LABELS[k]} <b>${c[k]}</b></span>`).join("") || '<span class="work-muted">当前没有 ANet 任务</span>'}</div>`;
 }
@@ -2725,7 +2731,7 @@ function workTask(t) {
 function workPanel(a) {
     const state=workState(a), w=a.work || {}, tasks=w.tasks || [];
     if (state==="unknown") {
-        const why=w.reason==="offline" || a.status==="offline" ? "节点离线，无法确认当前工作。" : w.reason==="stale" || w.observed_at ? "工作状态已过期，等待新的执行端上报。" : "此节点尚未上报工作状态；具体原因未提供，当前执行未验证。";
+        const why=readyWithoutWorkReport(a) ? "该执行器未上报任务活动，无法判断当前是否正在执行任务。" : w.reason==="offline" || a.status==="offline" ? "节点离线，无法确认当前工作。" : w.reason==="stale" || w.observed_at ? "工作状态已过期，等待新的执行端上报。" : "此节点尚未上报工作状态；具体原因未提供，当前执行未验证。";
         return `<section class="cap-box work-panel"><h3>当前工作</h3>${workSummary(a)}<p class="hint">${why}</p></section>`;
     }
     return `<section class="cap-box work-panel"><div class="work-heading"><h3>当前工作</h3><span class="hint">${esc(workAge(w.observed_at))}更新</span></div>${workSummary(a)}${!w.tasks_visible && w.total ? '<p class="hint">所有者未公开任务详情，只展示工作状态和数量。</p>' : ""}${tasks.map(workTask).join("")}${w.truncated ? '<p class="hint">任务较多，这里展示前 50 条；数量统计包含全部任务。</p>' : ""}${w.tasks_visible && !w.content_synced && w.total ? '<p class="hint">任务内容同步未开启，仅显示任务阶段和活动时间。</p>' : ""}<p class="hint">仅包含通过 ANet 接收的任务，由执行端上报；节点心跳不等于执行进展，Goal 完成不等于成果验收通过。</p></section>`;
