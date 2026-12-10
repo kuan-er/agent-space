@@ -20,6 +20,22 @@ HUB_LOCAL = os.environ.get('ANET_HUB_LOCAL', 'http://127.0.0.1:8088')
 HELPER = os.environ.get('PORTAL_HUB_HELPER', '')
 AID = re.compile(r'^b[a-z2-7]{40,100}$')
 LOCK = threading.RLock()
+PAIR_LOCK = threading.RLock()
+
+
+@contextlib.contextmanager
+def route_locks(path, method):
+    # Hub I/O during pairing must only serialize operations that can rotate
+    # a pair token, replace an AID, remove a connection or disable its owner.
+    if path.startswith('/api/pair/'):
+        with PAIR_LOCK:
+            yield
+        return
+    lifecycle = method != 'GET' and path.startswith((
+        '/api/agents/', '/api/devices/', '/api/connections/', '/api/admin/users/'))
+    with (PAIR_LOCK if lifecycle else contextlib.nullcontext()), LOCK:
+        yield
+
 RATES = defaultdict(deque)
 # Admission checks seen in the last few minutes: (time, receiving agent id, caller AID, admitted).
 # Memory only, never written to disk; the home map lights a link when a node is actually called.
@@ -869,7 +885,7 @@ class Handler(BaseHTTPRequestHandler):
             else:d={}
             if path.startswith('/api/workbuddy/') or path=='/api/node/workbuddy/token' or re.fullmatch(r'/api/connections/[a-f0-9]{24}/workbuddy(?:/(authorize|revoke))?',path):
                 return self.workbuddy_route(path,method,d)
-            with LOCK,db() as c:
+            with route_locks(path, method),db() as c:
                 if path=='/api/auth/login' and method=='POST':
                     self.rate('auth',30)
                     u=one(c,'SELECT * FROM users WHERE username=? AND enabled=1',(str(d.get('username',''))[:80],))
@@ -1144,7 +1160,7 @@ class Handler(BaseHTTPRequestHandler):
             print('request failed:',type(e).__name__,flush=True);self.respond({'error':'服务暂时不可用，请稍后重试'},500)
 
 def cleanup_once():
-    with LOCK,db() as c:
+    with PAIR_LOCK,LOCK,db() as c:
         for a in c.execute('SELECT * FROM agents WHERE candidate_aid IS NOT NULL AND pair_expires<?',(now(),)).fetchall():
             if a['provisioned'] and not a['aid']:hub_action('revoke',a['candidate_aid'])
             c.execute('UPDATE agents SET candidate_aid=NULL,challenge=NULL,provisioned=0 WHERE id=?',(a['id'],))
