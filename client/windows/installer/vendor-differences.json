@@ -1,0 +1,185 @@
+{
+  "baseline_commit": "e49988a7fd311e5de819f600e0b1183fae3bd330",
+  "files": {
+    "taskd/activity.py": {
+      "node": "307cd4f390611a64e33bd92786544c559c4ffc49428eab2b83e4e0e786094bea",
+      "broker": "f95bcf28ec18022d1b9ef6b3f3ef63d7f6040bb9d31bfc0bc667755e9fa26c36"
+    },
+    "taskd/artifact_config.py": {
+      "node": "2b568f507e0000944cc942da8e8108ca9cf5e89df46192337f05d589a13f6e79",
+      "broker": null
+    },
+    "taskd/artifact_core/__init__.py": {
+      "node": "06a2a9937947a8f95009499f6d928ce68eaaa5dbcedda386652f5f00b6c4c828",
+      "broker": null
+    },
+    "taskd/artifact_core/auto_artifacts.py": {
+      "node": "511b0bac3046875f4768c4232c7543670cf3bf7cbec5b11b2e801dc28a0ca080",
+      "broker": null
+    },
+    "taskd/artifact_core/vendor/connector_delivery.py": {
+      "node": "5586de156f82994d7ec9d908185f46c50c255379ac33639e4b8a5bcbd77b99c7",
+      "broker": null
+    },
+    "taskd/artifact_core/vendor/owned_receiver.py": {
+      "node": "53f680df9cf6b3924f0f78e12e9e13d883de8dd418a65c36fea3ab252d365071",
+      "broker": null
+    },
+    "taskd/artifact_core/vendor/repair_protocol.py": {
+      "node": "3dd7891eca191855d15f55c4444f505263ac4efefe370108ddb0d52a53964485",
+      "broker": null
+    },
+    "taskd/artifact_core/vendor/repair_sender.py": {
+      "node": "fa4dd1a77348794409f7319f1595daf7a80bb56a6a39c151a2f0110a80c12caa",
+      "broker": null
+    },
+    "taskd/binding.py": {
+      "node": "0a10233a9a6a210137838e8dfc7817475e57cbf9f953c071409763e111e10e59",
+      "broker": "125136aa57858e4c90d75fc15194071d94f42f54d8b179ceb2b46c9d8f8ed71c"
+    },
+    "taskd/builtin.py": {
+      "node": "52b16ae9f2e4fe8351c5ba87ec993d96e0f8c0b5431610c3efe9fc3173e617c2",
+      "broker": "afb51cadf8879b856f0ac4f21a7875000c12bdcaca930b6a3d7fe31b32db2848"
+    },
+    "taskd/cli.py": {
+      "node": "a415071ab48f23bfb29f78ab6ac0dc3eaefad421ce7eb791e3468e023afd6ca7",
+      "broker": "4a586d4a7302d79525c91de201d17c3a7571e107e3b84553793a8f49d8318e97"
+    },
+    "taskd/collaboration.py": {
+      "node": "e46ccef7ef16c6017312a5fa31ca122417e93e9ba927235c3aa993c2b219348b",
+      "broker": null
+    },
+    "taskd/delivery_scheduler.py": {
+      "node": "39ba2c0ea47502fc9336bfa3778dd8038f31e907e94e2e9e6131787dead6e87e",
+      "broker": null
+    },
+    "taskd/engine.py": {
+      "node": "87de01284105f960abc13624f5283bd38da84ca97548730ea29c7205132bc48d",
+      "broker": "bb172576d22deff862ce28001db347c644b0975200f8a6015ee8f2d5692fe4b8"
+    },
+    "taskd/executors/base.py": {
+      "node": "7d6645c9bc46000a48fe60b49b2298f9f76136ec108b14ade1e027348019c042",
+      "broker": "fe8f648638b68c1e7f7af8b40fafe408491964645180d0fa1f431cc1cc00677a"
+    },
+    "taskd/executors/claude_cli.py": {
+      "node": "28f0e646fb74228e8bf0affca58635e43a11f3735fa424f23359646e231d82e0",
+      "broker": null
+    },
+    "taskd/executors/codex.py": {
+      "node": "4d590bc20fba74d2f73b7c257bd60521ec680db41b7670fe4e03c5f92305bc40",
+      "broker": "2470f78787f30405cd2f928bf52332f59457defa4ea72b869c160a36a68f9e6a"
+    },
+    "taskd/executors/harness_provider.py": {
+      "node": "3726be04b35a5bf7b7eb791c115a43a16bf623e5de79f854857b181b8b990787",
+      "broker": null
+    },
+    "taskd/executors/native_codex.py": {
+      "node": "c9a5dd7ef58f00d77b83bbc4b32da5077fc23dc415d6a82e96966d75c8cdfb45",
+      "broker": "e61195576fde9dda4d2813d9307721c4f66935047b7c111f682119dd1db9d061"
+    },
+    "taskd/facts.py": {
+      "node": "71c5854df5df7ce9a5022103f96f858827e1314f93ee5f0375536cd96867db1e",
+      "broker": null
+    },
+    "taskd/fs_explorer.py": {
+      "node": "aa4353eaaa47e3c1a8c3dae0d2a24d522220f9a7a6728ae4c811d82954b3dca6",
+      "broker": null
+    },
+    "taskd/harness_sources.py": {
+      "node": "e62e1b726513bf21227eb7d6ce031c36889f64cf0918b8573e3417ce0c5cb215",
+      "broker": null
+    },
+    "taskd/inline_receipts.py": {
+      "node": "24050ac12554d5ce99ebc30ad5a9a0ec63d6396707b59d23dc270dfc9ccc10b0",
+      "broker": null
+    },
+    "taskd/maintenance.py": {
+      "node": "ab8cae19d23789e8a3344997c9bef1a2a97afef3ab860037b29f2c1bd58607b0",
+      "broker": "8eaeae7932c3f0b43b17c6e7db9b507a8a45e24f338493752a7901319bc52f1d"
+    },
+    "taskd/native.py": {
+      "node": "f13320cbea4edf8f9e1bbbd05d3006a6def19f2993bfc0d3e958600df0c3caed",
+      "broker": "6554cf07218ebbcdecf1e7fdbbf582f5b2de6a5ebcbba8eedbb794f4d69b7574"
+    },
+    "taskd/owner_input.py": {
+      "node": "7a11caa3f5a2478c270feab1245d1d60bfa61de2b1007d90ddd1907e82d008ef",
+      "broker": null
+    },
+    "taskd/owner_maintenance.py": {
+      "node": "81866b81620b659fc26d258fb419fd2ddac51ac49dee2781abf1d1b184446805",
+      "broker": null
+    },
+    "taskd/platform/proc.py": {
+      "node": "f615de1aade4ebdfc44f06f72bc4f0f797c335e6c3adc51d05c3dfd462bd82a8",
+      "broker": "38ae4af1af92b02b5f30108d92769ff93dc791a045c6db7261cb986f8bc92bce"
+    },
+    "taskd/private_artifact_dir.py": {
+      "node": "629387b23b6c7e0f9f40b6ee4250f8907fc4eb2bbb7090b9074dccb6cc52f481",
+      "broker": null
+    },
+    "taskd/profile_router.py": {
+      "node": "280c72a6f3cc56c6dfafa46382fa9ac1a066be6c3ee3a6a5e500f1f52093effa",
+      "broker": null
+    },
+    "taskd/protocol.py": {
+      "node": "664bd6ec7bf3c594f20acb5dd2bb9020e18a4141a5ea9a32245b1b64e82414c5",
+      "broker": "7a27afcaa8f424ebebf5e3c1b5416a133a7e55a8b4e2bd35d391d6122478f9ee"
+    },
+    "taskd/provider_artifacts.py": {
+      "node": "125920f6303fb114bf666b3923479eb8119f4fa1ef0c8a546b6f622578198a1c",
+      "broker": null
+    },
+    "taskd/quick.py": {
+      "node": "ad8f9ba0dea83c225af26f67fbe256358c9bff917eae8da1d1ec16c5b935775f",
+      "broker": "a0ea065f42058d9d74f0369728cae28957db226195e28a0ac584a8228ec9ae11"
+    },
+    "taskd/quick_durable.py": {
+      "node": "988f813f40e51cd64235a221f3abcf2e26c8d32e36beea3823643b4355afa4a1",
+      "broker": null
+    },
+    "taskd/relay.py": {
+      "node": "18ef9a91b3fbc866e51b570381c837bc2937807f365bfb377308b7ee8f58e7d7",
+      "broker": "a92802f8bcf2b9848d6a55b87d79e2376105ee7850bc4aaafdaace3208332b4a"
+    },
+    "taskd/requester_artifacts.py": {
+      "node": "3c47bdfb71ccf2230ad7694805963580baed66b51bd5b9fe837fa715f187a441",
+      "broker": null
+    },
+    "taskd/requesters/appserver.py": {
+      "node": "e5d35e5fbd8d931e912eb5d59f0b68a7902c4e6c8e0b7bbd652e883b6a247023",
+      "broker": "25f3bbc64be0796a8acff8674f36f53308a214d5bf84f2472d38751826339905"
+    },
+    "taskd/requesters/codex.py": {
+      "node": "a1e6bc4e8f5508b70b5622acd0b1afa8f06da30601ad4bb0c097cd90b7711b5b",
+      "broker": "b4dee106b290db191e86a55e83968fc2fb74acb8b44f501a4e112ca9d8d94668"
+    },
+    "taskd/service.py": {
+      "node": "ebc77cb589546ccccd4c9de967f5bb4c7ca2b8a6489974a53257e5886dad0d5a",
+      "broker": "c356043a1502d9aeb8d52e2ad709a329d32ad10d8bc4765ed206ef6467e082e3"
+    },
+    "taskd/terminal_outbox.py": {
+      "node": "820333c770b363f6fb60144da9b90179300a200e3ccf691aca7f8704e3643577",
+      "broker": null
+    },
+    "taskd/terminal_proof.py": {
+      "node": "0a9deb4a1584e738a510335109f0871528d5b8bb5ed31a12b9e7526b88cd173b",
+      "broker": null
+    },
+    "taskd/terminal_source.py": {
+      "node": "3635a640c3c97ad7b92742c53c7ba80029dae1f8df6429b99f955a46d81e71a4",
+      "broker": null
+    },
+    "taskd/transports/anet.py": {
+      "node": "7e8f674c9c77af917a209dff9c1bd6705e95544fc2366530be7e5f96901e6142",
+      "broker": "0d43db906ce3ba72853515b3a922529662592303a4ea75244ae6fa2b6fb993fa"
+    },
+    "taskd/update.py": {
+      "node": "f69020fb2786c61b9116b61a99f16d1b910053780cd102673bdbe6e829a84549",
+      "broker": "8bf6281c9837bfcdff3d5c1bdc49fafd14d3e8e4095680e0b4233a213b9f2607"
+    },
+    "owned_source_product/registry.py": {
+      "node": "b7620216ec33ab5a657842b4b5e231e5a616db7938399f5bcb10e3b5a46be460",
+      "broker": "bc897a13ccf7f26c51afda15fb8e01c08929bc4c162cdeca428ff394c3672d90"
+    }
+  }
+}

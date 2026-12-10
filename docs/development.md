@@ -25,3 +25,14 @@ powershell -NoProfile -File client/windows/desktop/build.ps1
 ## ANet Go 节点
 
 [ANet 补丁说明](../patches/anet/README.md)给出上游 commit、当前开发 commit 和应用方法。用该上游版本指定的 Go 工具链在独立仓库应用补丁。
+
+
+### Windows broker 与节点源码的差异核验
+
+安装器分别交付固定清单中的 broker 后端和从 `client/cli/taskd_app` 选取的节点运行时。
+`client/windows/installer/vendor-differences.json` 记录基线提交中这两套 Python 文件的差异；
+每行给出节点和 broker 的 SHA-256，null 表示该端没有文件。原先一致的文件无须逐个登记。
+这份清单记录已有发布事实，具体差异的设计动机应从对应变更核实。修改任何一端时，
+从安装器目录运行 `python -m unittest discover -s tests -p test_vendor_snapshot.py`。
+新增差异或单侧改动需要在 PR 中说明原因并更新对应行；已经同步的文件应移除该行。
+原有 backend-manifest 继续负责校验实际打包字节。
