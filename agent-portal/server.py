@@ -2,6 +2,7 @@
 """Independent team Agent portal. Python standard library; SQLite storage."""
 import argparse, base64, calendar, importlib.util, contextlib, hashlib, hmac, json, os, re, secrets, sqlite3, subprocess, threading, time
 from collections import defaultdict, deque
+from contextvars import ContextVar
 from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -47,14 +48,19 @@ def password_hash(p):
 def password_ok(p, stored):
     salt, want = stored.split(':')
     return hmac.compare_digest(hashlib.pbkdf2_hmac('sha256', p.encode(), salt.encode(), 310000).hex(), want)
+ACTIVE_TRANSACTION = ContextVar('portal_transaction', default=None)
+
 @contextlib.contextmanager
 def db():
     c = sqlite3.connect(DATA / 'portal.sqlite3', timeout=10)
     c.row_factory = sqlite3.Row
     c.execute('PRAGMA foreign_keys=ON')
+    previous = ACTIVE_TRANSACTION.set(c)
     try:
         with c: yield c
-    finally: c.close()
+    finally:
+        ACTIVE_TRANSACTION.reset(previous)
+        c.close()
 def one(c, q, args=()):
     r = c.execute(q, args).fetchone()
     return dict(r) if r else None
@@ -754,6 +760,9 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self, fmt, *args): pass  # no credentials/tokens in access logs
     def respond(self, obj, code=200, ctype='application/json; charset=utf-8', cookie=None):
         b=(json.dumps(obj,ensure_ascii=False) if ctype.startswith('application/json') else obj).encode() if not isinstance(obj,bytes) else obj
+        connection = ACTIVE_TRANSACTION.get()
+        if connection is not None and connection.in_transaction:
+            connection.commit()
         self.send_response(code);self.send_header('Content-Type',ctype);self.send_header('Content-Length',str(len(b)))
         self.send_header('Cache-Control','no-store');self.send_header('X-Content-Type-Options','nosniff');self.send_header('Referrer-Policy','no-referrer')
         policy="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
