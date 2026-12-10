@@ -571,6 +571,35 @@ class PersonalAgentMCPTests(unittest.TestCase):
         self.assertEqual(wh['payload']['state'], 'completed')
         self.assertEqual(wh['payload']['mode'], 'long')
 
+    def test_restart_resumes_queued_webhook_and_retries_same_event(self):
+        with self.service.db() as c:
+            c.execute("""INSERT INTO conversations
+                (id,user_id,agent_id,title,state,task_id,created_at,updated_at,callback_url)
+                VALUES ('queued','user','agent','title','completed','task',0,0,'fixture')""")
+        # Stop before starting the worker, as if the process exited after commit.
+        self.gateway._wake_delivery = lambda: None
+        for _ in range(2):
+            self.gateway._on_conversation_state_change('user', 'queued', 'completed')
+        with self.service.db() as c:
+            rows = c.execute('SELECT event_id FROM webhook_outbox').fetchall()
+        self.assertEqual(len(rows), 1)
+        attempts = []
+        def sender(url, secret, payload):
+            attempts.append(payload['event_id'])
+            if len(attempts) == 1:
+                raise OSError('temporary delivery failure')
+            return 204
+        PersonalAgentGateway(self.portal, self.service, webhook_sender=sender)
+        deadline = time.monotonic() + 8
+        while time.monotonic() < deadline:
+            with self.service.db() as c:
+                if not c.execute('SELECT 1 FROM webhook_outbox').fetchone():
+                    break
+            time.sleep(0.05)
+        else:
+            self.fail('queued webhook was not acknowledged')
+        self.assertEqual(attempts, [rows[0][0]] * 2)
+
     def test_standalone_portal_server_mounts_mcp_and_oauth_discovery(self):
         import importlib.util
         spec = importlib.util.spec_from_file_location('standalone_portal_check', PORTAL_DIR / 'server.py')

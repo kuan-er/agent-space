@@ -15,6 +15,7 @@ import re
 import secrets
 import socket
 import time
+import threading
 import urllib.parse
 import urllib.request
 import uuid
@@ -100,6 +101,13 @@ class PersonalAgentGateway:
         self.webhook_sender = webhook_sender or self._send_http_webhook
         with self.s.db() as c:
             c.executescript('''
+                CREATE TABLE IF NOT EXISTS webhook_outbox(
+                  event_id TEXT PRIMARY KEY, conversation_id TEXT NOT NULL, payload TEXT NOT NULL,
+                  attempts INTEGER NOT NULL DEFAULT 0, due INTEGER NOT NULL DEFAULT 0
+                );
+                CREATE INDEX IF NOT EXISTS webhook_due ON webhook_outbox(due);
+                CREATE TRIGGER IF NOT EXISTS webhook_conversation_deleted AFTER DELETE ON conversations
+                BEGIN DELETE FROM webhook_outbox WHERE conversation_id=OLD.id; END;
                 CREATE TABLE IF NOT EXISTS oauth_clients(
                   client_id TEXT PRIMARY KEY,
                   client_name TEXT NOT NULL,
@@ -172,7 +180,14 @@ class PersonalAgentGateway:
                 );
                 CREATE INDEX IF NOT EXISTS pa_approvals_user ON pa_approvals(user_id,created_at DESC);
             ''')
+        self._worker_lock = threading.Lock()
+        self._worker_active = False
+        self._wake = threading.Event()
         self.s.on_state_change = self._on_conversation_state_change
+        with self.s.db() as c:
+            pending = c.execute('SELECT 1 FROM webhook_outbox LIMIT 1').fetchone()
+        if pending:
+            self._wake_delivery()
 
     def base_url(self, request_host: str | None = None) -> str:
         configured = str(getattr(self.p, 'BASE', '') or '').rstrip('/')
@@ -679,6 +694,7 @@ class PersonalAgentGateway:
         if state not in NOTIFY_STATES:
             return
         with self.s.db() as c:
+            c.execute("BEGIN IMMEDIATE")
             row = c.execute(
                 'SELECT id,agent_id,title,mode,state,task_id,callback_url,webhook_secret,last_notified_key FROM conversations WHERE id=? AND user_id=?',
                 (conversation_id, user_id),
@@ -693,33 +709,78 @@ class PersonalAgentGateway:
                 "SELECT text,metadata FROM messages WHERE conversation_id=? AND role='assistant' ORDER BY created_at DESC,rowid DESC LIMIT 1",
                 (conversation_id,),
             ).fetchone()
-        preview = (last_msg['text'][:800] if last_msg and last_msg['text'] else '')
-        evidence = {}
-        if last_msg and last_msg['metadata']:
-            try:
-                m = json.loads(last_msg['metadata'])
-                evidence = {k: m[k] for k in ('anet.effect_status', 'anet.receipt_verified') if k in m}
-            except ValueError:
-                pass
-        event_payload = {
-            'event': 'anet.task.state_changed',
-            'conversation_id': row['id'],
-            'task_id': row['task_id'],
-            'agent_id': row['agent_id'],
-            'title': row['title'],
-            'mode': row['mode'] or 'quick',
-            'state': state,
-            'evidence': evidence,
-            'untrusted_reply_preview': preview,
-            'timestamp': int(time.time()),
-        }
-        self.s.spawn(self._deliver_webhook, row['callback_url'], row['webhook_secret'] or '', event_payload)
+            preview = (last_msg['text'][:800] if last_msg and last_msg['text'] else '')
+            evidence = {}
+            if last_msg and last_msg['metadata']:
+                try:
+                    m = json.loads(last_msg['metadata'])
+                    evidence = {k: m[k] for k in ('anet.effect_status', 'anet.receipt_verified') if k in m}
+                except ValueError:
+                    pass
+            event_payload = {
+                'event': 'anet.task.state_changed',
+                'conversation_id': row['id'],
+                'task_id': row['task_id'],
+                'agent_id': row['agent_id'],
+                'title': row['title'],
+                'mode': row['mode'] or 'quick',
+                'state': state,
+                'evidence': evidence,
+                'untrusted_reply_preview': preview,
+                'timestamp': int(time.time()),
+            }
+            event_id = uuid.uuid4().hex
+            event_payload['event_id'] = event_id
+            c.execute('INSERT INTO webhook_outbox(event_id,conversation_id,payload) VALUES(?,?,?)',
+                      (event_id, conversation_id, json.dumps(event_payload, ensure_ascii=False)))
+        self._wake_delivery()
 
-    def _deliver_webhook(self, url: str, secret: str, payload: dict) -> None:
-        try:
-            self.webhook_sender(url, secret, payload)
-        except Exception:
-            pass
+    def _wake_delivery(self):
+        with self._worker_lock:
+            self._wake.set()
+            if self._worker_active:
+                return
+            self._worker_active = True
+            threading.Thread(target=self._drain_webhooks, daemon=True).start()
+
+    def _drain_webhooks(self):
+        while True:
+            with self._worker_lock:
+                self._wake.clear()
+                with self.s.db() as c:
+                    c.execute('BEGIN IMMEDIATE')
+                    row = c.execute("""SELECT w.*, c.callback_url,c.webhook_secret
+                        FROM webhook_outbox w JOIN conversations c ON c.id=w.conversation_id
+                        WHERE NOT EXISTS (SELECT 1 FROM webhook_outbox older
+                           WHERE older.conversation_id=w.conversation_id AND older.rowid<w.rowid)
+                        ORDER BY w.due,w.rowid LIMIT 1""").fetchone()
+                    if row is None:
+                        self._worker_active = False
+                        return
+                    now = int(time.time())
+                    delay = row['due'] - now
+                    if delay <= 0:
+                        # A lease lets another process recover after a crash during transmission.
+                        attempt = row['attempts'] + 1
+                        c.execute('UPDATE webhook_outbox SET attempts=?,due=? WHERE event_id=?',
+                                  (attempt, now + 60, row['event_id']))
+            if delay > 0:
+                self._wake.wait(min(delay, 60))
+                continue
+            try:
+                status = self.webhook_sender(row['callback_url'], row['webhook_secret'] or '',
+                                             json.loads(row['payload']))
+                delivered = 200 <= status < 300
+            except Exception:
+                delivered = False
+            with self.s.db() as c:
+                if delivered:
+                    c.execute('DELETE FROM webhook_outbox WHERE event_id=? AND attempts=?',
+                              (row['event_id'], attempt))
+                else:
+                    retry_at = int(time.time()) + min(3600, 2 ** min(attempt, 12))
+                    c.execute('UPDATE webhook_outbox SET due=? WHERE event_id=? AND attempts=?',
+                              (retry_at, row['event_id'], attempt))
 
     def _send_http_webhook(self, url: str, secret: str, payload: dict) -> int:
         allow_loopback = _is_local_base(getattr(self.p, 'BASE', ''))
