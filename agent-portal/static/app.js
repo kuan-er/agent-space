@@ -6068,7 +6068,7 @@ function showPageError(error) {
         $("#retry").onclick = () => load().catch(showPageError);
     } else toast(error.message, "bad");
 }
-async function load(fetchFirst = true) {
+async function load(fetchFirst = true, graphRefreshed = false) {
     const epoch = ++pageEpoch,
         current = route;
     clearTimeout(assistantTimer);
@@ -6090,7 +6090,7 @@ async function load(fetchFirst = true) {
     app.classList.toggle("quiet", !fetchFirst);
     const keep = window.scrollY,
         inPlace = !fetchFirst && current === "start" && !!$("#map-slot");
-    if (current === "start") {
+    if (current === "start" && !graphRefreshed) {
         if (inPlace) await refreshGraph();
         else graphData = await api("/api/graph").catch(() => graphData);
     }
@@ -6122,9 +6122,10 @@ function beginRefresh() {
             return;
         const before = stable(workspace);
         try {
-            if (route === "start") await refreshGraph();
+            const refreshedRoute = route;
+            if (refreshedRoute === "start") await refreshGraph();
             await refreshWorkspace();
-            if (before !== stable(workspace)) await load(false);
+            if (refreshedRoute === route && before !== stable(workspace)) await load(false, route === "start");
         } catch (error) {
             if (error.status === 401) showPageError(error);
         }
