@@ -7,7 +7,7 @@ from urllib.request import Request, urlopen, build_opener, HTTPRedirectHandler
 from urllib.error import HTTPError
 
 CAP='team.portal.admit'
-VERSION='0.9.3'
+VERSION='0.9.4'
 
 _DIRECT_ANET_SHA_CACHE={}
 

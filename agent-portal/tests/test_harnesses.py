@@ -218,7 +218,13 @@ class HarnessConnectorTest(unittest.TestCase):
             '--harness','deepseek','--work-dir',str(self.work),'--mode','direct','--command',sys.executable]
         with patch.object(self.m.sys,'argv',args),patch.object(self.m,'remote',return_value={'kind':'device'}):
             with self.assertRaisesRegex(RuntimeError, '调用设备'):self.m.main()
+        if sys.platform == 'win32':
+            # Simulated operator-provided launcher. The fake ANet process never executes it.
+            self.m.harness_launcher(self.folder).write_bytes(b'MZ-fixture')
+        run_process = subprocess.run
         def fake(cmd, **kwargs):
+            if Path(cmd[0]).name.lower() == 'powershell.exe' and 'AGENT_SPACE_ACL_PATH' in kwargs.get('env', {}):
+                return run_process(cmd, **kwargs)
             return subprocess.CompletedProcess(cmd, 0 if cmd[1:3]==['peers','list'] else 1,
                 json.dumps({'allow':[],'trust':[],'public_capabilities':[]}), '')
         with patch.object(self.m.sys,'argv',args),patch.object(self.m,'remote',return_value={'kind':'agent','executor':'deepseek'}),patch.object(self.m.sys.stdin,'isatty',return_value=True),patch.object(self.m.subprocess,'run',side_effect=fake):

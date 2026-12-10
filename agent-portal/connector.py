@@ -7,7 +7,7 @@ from urllib.request import Request, urlopen, build_opener, HTTPRedirectHandler
 from urllib.error import HTTPError
 
 CAP='team.portal.admit'
-VERSION='0.9.3'
+VERSION='0.9.4'
 
 _DIRECT_ANET_SHA_CACHE={}
 
@@ -100,19 +100,25 @@ def protect_private(p):
 $ErrorActionPreference='Stop'
 $p=$env:AGENT_SPACE_ACL_PATH
 $sid=[System.Security.Principal.WindowsIdentity]::GetCurrent().User
-if ((Get-Item -LiteralPath $p).PSIsContainer) {
+if ([System.IO.Directory]::Exists($p)) {
   $acl=New-Object System.Security.AccessControl.DirectorySecurity
   $rule=New-Object System.Security.AccessControl.FileSystemAccessRule($sid,'FullControl','ContainerInherit,ObjectInherit','None','Allow')
 } else {
   $acl=New-Object System.Security.AccessControl.FileSecurity
   $rule=New-Object System.Security.AccessControl.FileSystemAccessRule($sid,'FullControl','Allow')
 }
-$acl.SetOwner($sid)
+# Preserve ownership. Setting even the same owner also requests WRITE_OWNER,
+# which an owner can lack on a directory with inherited Modify permissions.
+# Only the protected DACL needs to change; no SACL or ownership write is needed.
 $acl.SetAccessRuleProtection($true,$false)
 $acl.AddAccessRule($rule)
-Set-Acl -LiteralPath $p -AclObject $acl
+if ([System.IO.Directory]::Exists($p)) { [System.IO.Directory]::SetAccessControl($p,$acl) } else { [System.IO.File]::SetAccessControl($p,$acl) }
 """
-    r=subprocess.run(['powershell.exe','-NoProfile','-NonInteractive','-Command',script],env={**os.environ,'AGENT_SPACE_ACL_PATH':str(p)},capture_output=True,timeout=30,**background_options())
+    # Invoke the inbox .NET Framework host without inheriting PowerShell 7 modules.
+    env={k:v for k,v in os.environ.items() if k.casefold()!='psmodulepath'}
+    env['AGENT_SPACE_ACL_PATH']=str(p)
+    host=Path(os.environ['SystemRoot'])/'System32/WindowsPowerShell/v1.0/powershell.exe'
+    r=subprocess.run([str(host),'-NoProfile','-NonInteractive','-Command',script],env=env,capture_output=True,timeout=30,**background_options())
     if r.returncode:raise RuntimeError('无法限制平台凭证文件的 Windows ACL；停止配置，不会使用宽松权限。')
 
 def endpoint(state):
@@ -585,8 +591,14 @@ def taskd_config(root):
     except (OSError,ValueError):return {}
 
 def taskd_serves(td,executor):
-    """taskd names its executor 'codex' or 'command'. A command executor runs the non-Codex harnesses (Pi, DeepSeek, custom)."""
+    """Match the configured portal executor to verified taskd capabilities."""
     kind=td.get('executor')
+    if kind=='harness_sdk':
+        caps=td.get('capabilities') or {};quick=caps.get('quick') or {}
+        expected={'claude':'claude_code','deepseek':'deepseek_harness'}.get(executor)
+        return bool(expected and (caps.get('native') or {}).get('harness')==expected
+                    and quick.get('available') is True and quick.get('durable_single_invocation') is True
+                    and quick.get('native_terminal_required') is True)
     return kind==executor or (kind=='command' and executor!='codex')
 
 def runtime_info(status, ar, executor, root):
@@ -735,9 +747,11 @@ def work_info(root, executor):
 
 def main():
     global LAST_ARGS
-    p=argparse.ArgumentParser(description=__doc__);p.add_argument('action',choices=['setup','diagnose','report','pair','resume','configure','configure-pi','test-pi','configure-harness','test-harness','serve','install','enable-sync','disable-sync','update','auto-update-on','auto-update-off','version']);p.add_argument('--portal');p.add_argument('--data-dir',type=Path,default=Path(os.environ.get('ANET_DATA_DIR',Path.home()/'.anet')));p.add_argument('--anet',default=shutil.which('anet'));p.add_argument('--transport',choices=['unix','https'],help='Windows defaults to HTTPS; other systems default to Unix socket');p.add_argument('--work-dir',type=Path);p.add_argument('--mode',choices=['direct']);p.add_argument('--pi-command');p.add_argument('--model');p.add_argument('--harness',choices=['deepseek','workbuddy','custom']);p.add_argument('--command');p.add_argument('--arg',action='append',default=[]);p.add_argument('--credential-file',type=Path);p.add_argument('--check',action='store_true',help='update: only check, do not install');p.add_argument('--no-report',action='store_true',help='保留本地脱敏安装日志，关闭自动回传');args=p.parse_args();LAST_ARGS=args
+    p=argparse.ArgumentParser(description=__doc__);p.add_argument('action',choices=['setup','diagnose','report','pair','resume','configure','configure-pi','test-pi','configure-harness','test-harness','serve','install','enable-sync','disable-sync','update','auto-update-on','auto-update-off','version']);p.add_argument('--portal');p.add_argument('--data-dir',type=Path,default=Path(os.environ.get('ANET_DATA_DIR',Path.home()/'.anet')));p.add_argument('--anet',default=shutil.which('anet'));p.add_argument('--transport',choices=['unix','https'],help='Windows defaults to HTTPS; other systems default to Unix socket');p.add_argument('--work-dir',type=Path);p.add_argument('--mode',choices=['direct']);p.add_argument('--pi-command');p.add_argument('--model');p.add_argument('--harness',choices=['deepseek','workbuddy','custom']);p.add_argument('--command');p.add_argument('--arg',action='append',default=[]);p.add_argument('--credential-file',type=Path);p.add_argument('--check',action='store_true',help='update: only check, do not install');p.add_argument('--no-report',action='store_true',help='保留本地脱敏安装日志，关闭自动回传');p.add_argument('--connection-only',action='store_true',help='Keep only the connection heartbeat; preserve execution and admission settings');args=p.parse_args();LAST_ARGS=args
     if args.action=='version':print(VERSION);return
     root=args.data_dir.expanduser().resolve();folder=root/'portal';state_file=folder/'connection.json';sock=folder/'admit.sock';conf_path=root/'config.json'
+    args.connection_only=args.connection_only or (folder/'connection-only').is_file()
+    if args.action=='install' and args.connection_only:write_private(folder/'connection-only','1\n')
     if args.no_report:write_private(folder/'diagnostics-off','1')
     if args.action=='report':
         report=diagnostic_report(root)
@@ -948,6 +962,7 @@ def main():
         if Path(__file__).resolve()!=stable:shutil.copy2(__file__,stable)
         protect_private(stable)
         cmd=[sys.executable,str(stable),'serve','--data-dir',str(root),'--anet',args.anet]
+        if args.connection_only:cmd.append('--connection-only')
         if sys.platform=='darwin':
             # Per-identity label prevents one identity overwriting another.
             import hashlib
@@ -1000,8 +1015,8 @@ def main():
             try:
                 s=status()
                 active=s.get('hub',{}).get('state')=='registered' and s.get('aid')==state['aid']
-                if kind=='device':
-                    remote(state['portal'],'/api/node/heartbeat',{'connected':active,'requester_ready':taskd_requester_ready(root)},state['node_token']);confirm_update(folder)
+                if kind=='device' or args.connection_only:
+                    remote(state['portal'],'/api/node/heartbeat',{'connected':active,'requester_ready':taskd_requester_ready(root),'executor_ready':False,'policy_ok':False},state['node_token']);confirm_update(folder)
                     time.sleep(30)
                     continue
                 x=peers();hook=x.get('admit') or {}
@@ -1041,7 +1056,7 @@ def main():
             time.sleep(5)
     cfg=json.loads(conf_path.read_text(encoding='utf-8'))
     cap=next((c for c in cfg.get('modules',{}).get('service',{}).get('capabilities',[]) if c.get('id')==CAP),{})
-    if kind=='device' or (cap.get('url','').startswith('https://') and cap.get('url')==endpoint(state)):
+    if kind=='device' or args.connection_only or (cap.get('url','').startswith('https://') and cap.get('url')==endpoint(state)):
         # Hold a process-lifetime lock so repeated install does not spawn duplicate heartbeats.
         lock_path=folder/'heartbeat.lock';lock=lock_path.open('a+b');protect_private(lock_path)
         if lock_path.stat().st_size==0:lock.write(b'0');lock.flush()
@@ -1058,9 +1073,9 @@ def main():
             except OSError:
                 if attempt==29:raise RuntimeError('本身份的状态心跳已经运行；不再重复启动。') from None
                 time.sleep(1)
-        print('调用端模式：仅保持节点和连接心跳，不启用任务执行。' if kind=='device' else '中心 HTTPS 权限接口模式；本地进程仅报告连接状态。',flush=True)
+        print('调用端模式：仅保持节点和连接心跳，不启用任务执行。' if kind=='device' or args.connection_only else '中心 HTTPS 权限接口模式；本地进程仅报告连接状态。',flush=True)
         threading.Thread(target=update_loop,daemon=True).start()
-        if kind!='device':
+        if kind!='device' and not args.connection_only:
             threading.Thread(target=sync_loop,daemon=True).start()
             threading.Thread(target=work_content_loop,daemon=True).start()
         heartbeat()

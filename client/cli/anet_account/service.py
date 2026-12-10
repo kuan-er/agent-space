@@ -10,6 +10,7 @@ from .network import read_private,write_private,private_existing,plain,NetworkEr
 
 # Exact previous desktop-shipped connector. Never overwrite operator-owned code.
 PREVIOUS_COMPANION_SHA256 = frozenset({
+    '8f8a199829c1c230d871ecc0315a1c0b578d972e8d5b85190d2a3872ac081c20',
     '011e49f4c79df9568609f83b7d54284727f7ec8a045ca86bcdbdd6d73f6df1ac',
     '5ae35873f795a9fe2dd2ee1a76d9d44c438922f60984784df3e0f41d0aa1a20a',
     # Reviewed recovery connector: upstream 0.9.3 + Windows DACL repair and

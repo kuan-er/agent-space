@@ -160,7 +160,13 @@ class PiConnectorTest(unittest.TestCase):
 
     def test_refused_native_authorization_restores_working_adapter(self):
         original = (self.folder / 'pi_bridge.py').read_text()
+        if sys.platform == 'win32':
+            # Simulated operator-provided launcher. The fake ANet process never executes it.
+            self.m.pi_launcher(self.folder).write_bytes(b'MZ-fixture')
+        run_process = subprocess.run
         def fake_run(cmd, **kwargs):
+            if Path(cmd[0]).name.lower() == 'powershell.exe' and 'AGENT_SPACE_ACL_PATH' in kwargs.get('env', {}):
+                return run_process(cmd, **kwargs)
             if cmd[1:3] == ['peers','list']:
                 return subprocess.CompletedProcess(cmd, 0, json.dumps({'allow':[],'trust':[],'public_capabilities':[]}), '')
             return subprocess.CompletedProcess(cmd, 1, '', 'refused')
