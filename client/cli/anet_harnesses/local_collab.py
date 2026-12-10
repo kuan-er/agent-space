@@ -128,6 +128,16 @@ def _format_allowed_paths(allowed_paths, node_root: Path) -> list[str]:
     return out
 
 
+def ensure_taskd_importable(node):
+    candidates = [
+        Path(__file__).resolve().parents[1] / 'taskd_app',
+        node / 'taskd/app',
+    ]
+    for c in candidates:
+        if (c / 'taskd/__init__.py').is_file() and str(c) not in sys.path:
+            sys.path.insert(0, str(c))
+
+
 class LocalCollabEngine:
     """Executes local agent discovery, blackboard operations, and direct local calls."""
 
@@ -146,17 +156,8 @@ class LocalCollabEngine:
         self._exec_lock = threading.Lock()
         self._exec_cache: dict[tuple[str, str], object] = {}
 
-    def _ensure_taskd_importable(self):
-        candidates = [
-            Path(__file__).resolve().parents[1] / 'taskd_app',
-            self.node / 'taskd/app',
-        ]
-        for c in candidates:
-            if (c / 'taskd/__init__.py').is_file() and str(c) not in sys.path:
-                sys.path.insert(0, str(c))
-
     def _get_executor(self, harness: str, executable: str | None):
-        self._ensure_taskd_importable()
+        ensure_taskd_importable(self.node)
         key = (harness, str(executable or ''))
         with self._exec_lock:
             if key in self._exec_cache:

@@ -147,6 +147,43 @@ class LocalCollabAndProfilesTest(unittest.TestCase):
             self.assertNotIn('anet_local', after_txt)
             self.assertIn('[mcp_servers.eps]', after_txt)
 
+    def test_portal_agents_uses_paired_directory_and_filters_by_name(self):
+        from http.server import BaseHTTPRequestHandler, HTTPServer
+        import threading
+        from anet_harnesses.local_mcp import handle_rpc
+
+        requests = []
+        class Directory(BaseHTTPRequestHandler):
+            def do_POST(self):
+                requests.append((self.path, self.headers.get('Authorization')))
+                self.send_response(200)
+                self.end_headers()
+                self.wfile.write(json.dumps({'source': 'agent-space', 'observed_at': 123,
+                    'agents': [{'name': 'Private Test', 'aid': 'one'}, {'name': 'Other', 'aid': 'two'}]}).encode())
+
+            def log_message(self, *args):
+                pass
+
+        with HTTPServer(('127.0.0.1', 0), Directory) as server, tempfile.TemporaryDirectory() as tmp:
+            worker = threading.Thread(target=server.serve_forever, daemon=True)
+            worker.start()
+            try:
+                folder = Path(tmp) / 'portal'
+                folder.mkdir()
+                (folder / 'connection.json').write_text(json.dumps({
+                    'portal': f'http://127.0.0.1:{server.server_port}', 'node_token': 'test-only'}))
+                reply = handle_rpc({'id': 1, 'method': 'tools/call', 'params': {
+                    'name': 'portal_agents', 'arguments': {'query': 'private'}}}, {'anet_root': tmp})
+            finally:
+                server.shutdown()
+                worker.join()
+        self.assertFalse(reply['result']['isError'])
+        body = json.loads(reply['result']['content'][0]['text'])
+        self.assertEqual(body['agents'], [{'name': 'Private Test', 'aid': 'one'}])
+        self.assertEqual((body['source'], body['verification'], body['observed_at']),
+                         ('agent-space', 'portal_binding', 123))
+        self.assertEqual(requests, [('/api/node/directory', 'Bearer test-only')])
+
     def test_local_bus_blackboard_and_mcp_stdio_roundtrip(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp).resolve()
@@ -207,7 +244,7 @@ class LocalCollabAndProfilesTest(unittest.TestCase):
                     lines = [json.loads(x) for x in out_buf.getvalue().decode('utf-8').strip().splitlines()]
                     self.assertEqual(len(lines), 6)
                     tools = lines[1]['result']['tools']
-                    self.assertEqual({t['name'] for t in tools}, {'local_agents', 'local_call', 'local_board_write', 'local_board_read'})
+                    self.assertEqual({t['name'] for t in tools}, {'portal_agents', 'local_agents', 'local_call', 'local_board_write', 'local_board_read'})
 
                     read_res = json.loads(lines[3]['result']['content'][0]['text'])
                     self.assertEqual(read_res['entry']['content'], 'POST /orders -> 201')

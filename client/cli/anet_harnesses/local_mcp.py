@@ -11,11 +11,17 @@ import os
 from pathlib import Path
 import sys
 
-from .local_collab import dispatch_local_op
+from .local_collab import dispatch_local_op, ensure_taskd_importable
 
 PROTOCOL_VERSION = '2024-11-05'
 
 TOOLS = [
+    {
+        'name': 'portal_agents',
+        'description': '按名字或 AID 查询当前配对账号有权使用的私有及共享智能体。来源为门户绑定目录，网络名片签名需另行验证。',
+        'inputSchema': {'type': 'object', 'properties': {'query': {'type': 'string'}},
+                        'additionalProperties': False},
+    },
     {
         'name': 'local_agents',
         'description': '列出当前这台电脑上可用的智能体软件端点（如 Codex、Claude Code）及已配置的角色画像（Role Profiles），查看各自绑定的默认模型、推理强度、工作目录与职责说明。',
@@ -140,6 +146,16 @@ def handle_rpc(msg: dict, context: dict) -> dict | None:
         args = params.get('arguments') if isinstance(params.get('arguments'), dict) else {}
         depth = int(os.environ.get('ANET_LOCAL_DEPTH') or '0')
         try:
+            if name == 'portal_agents':
+                query = args.get('query', '')
+                if not isinstance(query, str):
+                    raise ValueError('query must be a string')
+                node = Path(context['anet_root'])
+                ensure_taskd_importable(node)
+                from taskd.directory import lookup
+                res = lookup(node, query)
+                res['verification'] = 'portal_binding'
+                return {'jsonrpc': '2.0', 'id': req_id, 'result': _format_tool_result(res)}
             if name == 'local_agents':
                 res = dispatch_local_op(context, {'op': 'agents'}, timeout=15.0)
                 return {'jsonrpc': '2.0', 'id': req_id, 'result': _format_tool_result(res)}
